@@ -42,10 +42,10 @@ check_grep "set-cookie" "$LOG_DIR/api.log" "Set-Cookie header"
 
 echo "=== Forensic scan: Postgres ==="
 PSQL_CMD=""
-if command -v psql &>/dev/null; then
-  PSQL_CMD="psql ${DATABASE_URL:-postgres://kbnp:kbnp_dev_only@localhost:5432/kbnp}"
-elif command -v docker &>/dev/null && docker compose version &>/dev/null; then
+if command -v docker &>/dev/null && docker compose version &>/dev/null && docker compose ps --services 2>/dev/null | grep -qx "db"; then
   PSQL_CMD="docker compose exec -T db psql -U kbnp -d kbnp"
+elif command -v psql &>/dev/null; then
+  PSQL_CMD="psql ${DATABASE_URL:-postgres://kbnp:kbnp_dev_only@localhost:5432/kbnp}"
 else
   echo "SKIP: no psql or docker compose available (Postgres checked via separate CI step)"
 fi
