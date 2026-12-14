@@ -42,8 +42,8 @@ test.describe("House Party E2E walkthrough", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Помощ сега" }).click();
     await expect(page.getByRole("dialog", { name: "Помощ сега" })).toBeVisible();
-    await expect(page.getByText("116 111")).toBeVisible();
-    await expect(page.getByText("124 123")).toBeVisible();
+    await expect(page.getByRole("link", { name: /116 111/ }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: /124 123/ }).first()).toBeVisible();
   });
 
   test("no critical axe violations on main screen", async ({ page }) => {

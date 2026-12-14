@@ -62,8 +62,13 @@ jobs:
         run: |
           mkdir -p logs/nginx
           docker compose up -d --build
-          sleep 5
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost/api/health || true)
+            if [ "$code" = "200" ]; then echo "stack healthy after ${i}x2s"; break; fi
+            sleep 2
+          done
           docker compose ps
+          test "$code" = "200"
       - name: Verify Nginx strips forwarding/cookie headers (API must not see them)
         run: |
           code=$(curl -s -o /dev/null -w "%{http_code}" -H "X-Forwarded-For: 203.0.113.42" -H "Cookie: session=abc" http://localhost/api/health || true)
