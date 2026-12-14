@@ -1,0 +1,10 @@
+import { readFileSync } from "node:fs";
+import { ScenarioGraphSchema, HelplineConfigSchema } from "../packages/schemas/src/index.js";
+const proto = JSON.parse(readFileSync("apps/student-pwa/src/scenarios/prototype-house-party.v0.json", "utf-8"));
+const r1 = ScenarioGraphSchema.safeParse(proto);
+console.log("prototype valid:", r1.success);
+if (!r1.success) console.log(JSON.stringify(r1.error.issues, null, 2));
+const hl = JSON.parse(readFileSync("apps/student-pwa/public/scenarios/helplines.bg.v1.json", "utf-8"));
+const r2 = HelplineConfigSchema.safeParse(hl);
+console.log("helpline config valid:", r2.success);
+if (!r2.success) console.log(JSON.stringify(r2.error.issues, null, 2));
