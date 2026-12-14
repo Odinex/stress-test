@@ -62,12 +62,14 @@ jobs:
         run: |
           mkdir -p logs/nginx
           docker compose up -d --build
-          for i in $(seq 1 30); do
+          code=""
+          for i in $(seq 1 45); do
             code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost/api/health || true)
             if [ "$code" = "200" ]; then echo "stack healthy after ${i}x2s"; break; fi
             sleep 2
           done
           docker compose ps
+          if [ "$code" != "200" ]; then docker compose logs api; fi
           test "$code" = "200"
       - name: Verify Nginx strips forwarding/cookie headers (API must not see them)
         run: |
