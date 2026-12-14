@@ -180,25 +180,25 @@
           "id": "hp-10-c1",
           "label": "„Когато някой е пиян/а, не може да даде съгласие. Спрете да я обвинявате.“",
           "fiveRTag": "rebuke",
-          "nextNodeId": "hp-10x"
+          "nextNodeId": "hp-10-fb"
         },
         {
           "id": "hp-10-c2",
           "label": "Пиша лично на М. дали е наред и дали има нужда от помощ",
           "fiveRTag": "respond",
-          "nextNodeId": "hp-10x"
+          "nextNodeId": "hp-10-fb"
         },
         {
           "id": "hp-10-c3",
           "label": "Сигнализирам в чата за 116 111 / 124 123 за съвет",
           "fiveRTag": "report",
-          "nextNodeId": "hp-10x"
+          "nextNodeId": "hp-10-fb"
         },
         {
           "id": "hp-10-c4",
           "label": "Не пиша нищо — чатът не е място за сериозни неща",
           "fiveRTag": "non_intervention",
-          "nextNodeId": "hp-10x"
+          "nextNodeId": "hp-10-fb"
         }
       ]
     },
@@ -325,27 +325,41 @@
           "id": "hp-10x-c1",
           "label": "Отивам при него и му казвам да изтрие снимката и да не я споделя повече",
           "fiveRTag": "rebuke",
-          "nextNodeId": "hp-11"
+          "nextNodeId": "hp-10x-fb"
         },
         {
           "id": "hp-10x-c2",
           "label": "Докладвам на класния ръководител за споделеното изображение",
           "fiveRTag": "report",
-          "nextNodeId": "hp-11"
+          "nextNodeId": "hp-10x-fb"
         },
         {
           "id": "hp-10x-c3",
           "label": "Предлагам му да поговорим с психолог — обяснявам защо това е вредно и незаконно",
           "fiveRTag": "resource",
-          "nextNodeId": "hp-11"
+          "nextNodeId": "hp-10x-fb"
         },
         {
           "id": "hp-10x-c4",
           "label": "Нищо не казвам — ще се разбере от само себе си",
           "fiveRTag": "non_intervention",
-          "nextNodeId": "hp-11"
+          "nextNodeId": "hp-10x-fb"
         }
       ]
+    },
+    {
+      "id": "hp-10-fb",
+      "kind": "feedback",
+      "title": "В чата",
+      "body": "Пишеш в чата. Някои отговарят, други мълчат. Важното е, че не си останал/а безмълвен/а — или си помислил/а защо мълчиш.",
+      "nextNodeId": "hp-10x"
+    },
+    {
+      "id": "hp-10x-fb",
+      "kind": "feedback",
+      "title": "Разговорът в коридора",
+      "body": "Каквото и да си казал/а — или не — в коридора остава напрежение. Понякога директният разговор е труден, но мълчанието не решава нищо.",
+      "nextNodeId": "hp-11"
     }
   ]
 }
