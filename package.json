@@ -1,0 +1,22 @@
+{
+  "name": "kakvo-bi-napravil",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Digital Bystander Prevention Platform — Zero-PII monorepo",
+  "type": "module",
+  "packageManager": "pnpm@10.34.6",
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "turbo run lint"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

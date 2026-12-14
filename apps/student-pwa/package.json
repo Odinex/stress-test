@@ -1,0 +1,16 @@
+{
+  "name": "@kbnp/student-pwa",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@kbnp/schemas": "workspace:*",
+    "@kbnp/engine": "workspace:*"
+  }
+}
