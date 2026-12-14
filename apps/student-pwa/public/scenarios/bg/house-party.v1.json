@@ -61,7 +61,7 @@
         {
           "id": "hp-04-c4",
           "label": "Стоя настрана и гледам — не е моя работа",
-          "fiveRTag": "respond",
+          "fiveRTag": "non_intervention",
           "nextNodeId": "hp-05d"
         }
       ]
@@ -197,7 +197,7 @@
         {
           "id": "hp-10-c4",
           "label": "Не пиша нищо — чатът не е място за сериозни неща",
-          "fiveRTag": "respond",
+          "fiveRTag": "non_intervention",
           "nextNodeId": "hp-10x"
         }
       ]
@@ -237,7 +237,7 @@
         {
           "id": "hp-12-c4",
           "label": "Правя вид, че нищо не виждам и минавам",
-          "fiveRTag": "respond",
+          "fiveRTag": "non_intervention",
           "nextNodeId": "hp-13d"
         }
       ]
@@ -342,7 +342,7 @@
         {
           "id": "hp-10x-c4",
           "label": "Нищо не казвам — ще се разбере от само себе си",
-          "fiveRTag": "respond",
+          "fiveRTag": "non_intervention",
           "nextNodeId": "hp-11"
         }
       ]

@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { ScenarioGraphSchema } from "../packages/schemas/src/index.js";
 
-const raw = JSON.parse(readFileSync("apps/student-pwa/src/scenarios/bg/house-party.v1.json", "utf-8"));
+const raw = JSON.parse(readFileSync("apps/student-pwa/public/scenarios/bg/house-party.v1.json", "utf-8"));
 const graph = ScenarioGraphSchema.parse(raw);
 
 let md = `# ${graph.title} (${graph.id} ${graph.version})\n\n`;

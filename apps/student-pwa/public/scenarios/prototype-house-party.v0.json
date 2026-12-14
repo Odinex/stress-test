@@ -35,7 +35,7 @@
         {
           "id": "c2",
           "label": "Сядам настрана и не правя нищо",
-          "fiveRTag": "rebuke",
+          "fiveRTag": "non_intervention",
           "nextNodeId": "n4"
         }
       ]

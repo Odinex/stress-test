@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ScenarioNode } from "@kbnp/schemas";
 import { ScenarioMediaPlayer } from "./ScenarioMediaPlayer.js";
-import { DecisionCards } from "./DecisionCards.js";
+import { DecisionCards, LegalCallout } from "./DecisionCards.js";
 
 interface ScenarioViewProps {
   node: ScenarioNode;
@@ -40,7 +40,17 @@ export function ScenarioView({
   state,
 }: ScenarioViewProps) {
   const [selectedChoice, setSelectedChoice] = useState<number | null>(null);
+
+  useEffect(() => {
+    setSelectedChoice(null);
+  }, [node.id]);
+
   const isWarning = state === "content_warning";
+  const isPureWarningNode = node.kind === "content_warning";
+  const hideBody = isWarning && !isPureWarningNode;
+
+  const selected = selectedChoice !== null ? node.choices?.[selectedChoice] : undefined;
+  const showLegalCallout = selected?.fiveRTag === "record" && selected.legalNoForwardWarning === true;
 
   return (
     <section aria-label={node.title}>
@@ -50,11 +60,11 @@ export function ScenarioView({
         </div>
       )}
 
-      <h2>{node.title}</h2>
+      <h2>{isPureWarningNode && isWarning ? "Предупреждение за съдържание" : node.title}</h2>
 
-      {!isWarning && node.body && <p>{node.body}</p>}
+      {(!hideBody && node.body) && <p>{node.body}</p>}
 
-      {!isWarning && node.media && state === "scene_playing" && (
+      {!hideBody && node.media && state === "scene_playing" && (
         <ScenarioMediaPlayer
           media={node.media}
           paused={state !== "scene_playing"}
@@ -62,7 +72,7 @@ export function ScenarioView({
         />
       )}
 
-      {state === "content_warning" && (
+      {isWarning && (
         <button type="button" style={btnStyle} onClick={onAcknowledgeWarning}>
           Разбрах, продължи
         </button>
@@ -75,14 +85,23 @@ export function ScenarioView({
       )}
 
       {state === "decision_prompt" && node.choices && (
-        <DecisionCards
-          choices={node.choices}
-          selectedIndex={selectedChoice}
-          onSelect={(i) => {
-            setSelectedChoice(i);
-            onChoose(i);
-          }}
-        />
+        <>
+          <DecisionCards
+            choices={node.choices}
+            selectedIndex={selectedChoice}
+            onSelect={setSelectedChoice}
+          />
+          <LegalCallout visible={showLegalCallout ?? false} />
+          {selectedChoice !== null && (
+            <button
+              type="button"
+              style={{ ...btnStyle, background: "#1a1a2e", color: "#fff", fontWeight: "bold" }}
+              onClick={() => onChoose(selectedChoice)}
+            >
+              Потвърди избора
+            </button>
+          )}
+        </>
       )}
 
       {state === "pedagogical_feedback" && (
