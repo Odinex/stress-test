@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # E2E Zero-PII forensic scan: asserts zero IPs, zero session codes, zero cookies
 # across Postgres, API logs, and edge proxy logs after a simulated session.
-# Runs in CI via docker-compose. Exits non-zero on any violation.
+# Missing log files are a FAILURE, not a silent pass. Exits non-zero on any violation.
 set -euo pipefail
 
 SIM_IP="203.0.113.42"
@@ -9,9 +9,20 @@ SESSION_CODE="482916"
 LOG_DIR="${LOG_DIR:-/var/log/kbnp-test}"
 FAIL=0
 
+check_file_exists() {
+  local file="$1"
+  if [ ! -f "$file" ]; then
+    echo "VIOLATION: expected log file $file does not exist"
+    FAIL=1
+    return 1
+  fi
+  return 0
+}
+
 check_grep() {
   local pattern="$1" file="$2" label="$3"
-  if [ -f "$file" ] && grep -q "$pattern" "$file"; then
+  if ! check_file_exists "$file"; then return; fi
+  if grep -qi -- "$pattern" "$file"; then
     echo "VIOLATION: $label found in $file"
     FAIL=1
   else
@@ -27,18 +38,18 @@ check_grep "$SESSION_CODE" "$LOG_DIR/nginx-access.log" "raw session code"
 echo "=== Forensic scan: API logs ==="
 check_grep "$SIM_IP" "$LOG_DIR/api.log" "client IP"
 check_grep "code=$SESSION_CODE" "$LOG_DIR/api.log" "session code in query"
-check_grep -i "set-cookie" "$LOG_DIR/api.log" "Set-Cookie header"
+check_grep "set-cookie" "$LOG_DIR/api.log" "Set-Cookie header"
 
 echo "=== Forensic scan: Postgres ==="
-# Query information_schema + table contents for IP-like values
 if command -v psql &>/dev/null; then
-  VIOLATIONS=$(psql "${DATABASE_URL:-postgres://kbnp:kbnp_dev_only@localhost:5432/kbnp}" -tAc "
+  DB_URL="${DATABASE_URL:-postgres://kbnp:kbnp_dev_only@localhost:5432/kbnp}"
+  VIOLATIONS=$(psql "$DB_URL" -tAc "
     SELECT count(*) FROM (
       SELECT session_code_hash::text AS v FROM sessions
       UNION ALL SELECT participant_token::text FROM anonymous_responses
       UNION ALL SELECT sgaic_sha256::text FROM anonymous_responses WHERE sgaic_sha256 IS NOT NULL
     ) t WHERE v LIKE '%$SIM_IP%' OR v LIKE '%$SESSION_CODE%';
-  " 2>/dev/null || echo "0")
+  " 2>/dev/null || echo "QUERY_FAILED")
   if [ "$VIOLATIONS" != "0" ]; then
     echo "VIOLATION: $VIOLATIONS IP/session-code values found in Postgres"
     FAIL=1
@@ -46,16 +57,19 @@ if command -v psql &>/dev/null; then
     echo "OK: no IP/session-code values in Postgres"
   fi
 
-  COLS=$(psql "${DATABASE_URL:-postgres://kbnp:kbnp_dev_only@localhost:5432/kbnp}" -tAc "
+  BAD_COLS=$(psql "$DB_URL" -tAc "
     SELECT count(*) FROM information_schema.columns
-    WHERE table_schema='public' AND data_type IN ('inet','cidr');
-  " 2>/dev/null || echo "0")
-  if [ "$COLS" != "0" ]; then
-    echo "VIOLATION: $COLS inet/cidr columns exist"
+    WHERE table_schema='public'
+      AND (data_type IN ('inet','cidr') OR (data_type='text' AND table_name IN ('sessions','anonymous_responses')));
+  " 2>/dev/null || echo "QUERY_FAILED")
+  if [ "$BAD_COLS" != "0" ]; then
+    echo "VIOLATION: $BAD_COLS inet/cidr/unbounded-text columns exist"
     FAIL=1
   else
-    echo "OK: zero inet/cidr columns in schema"
+    echo "OK: zero inet/cidr/unbounded-text columns in schema"
   fi
+else
+  echo "SKIP: psql not available in this environment"
 fi
 
 if [ "$FAIL" -ne 0 ]; then

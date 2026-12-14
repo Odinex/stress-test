@@ -81,7 +81,9 @@ export function dispatch(ctx: EngineContext, event: EngineEvent): EngineContext 
   switch (event.type) {
     case "acknowledge_warning":
       if (ctx.state !== "content_warning") return ctx;
-      if (node.nextNodeId) return transition(ctx, node, node.nextNodeId);
+      if (node.kind === "content_warning" && node.nextNodeId) {
+        return transition(ctx, node, node.nextNodeId);
+      }
       return { ...ctx, state: "scene_playing" };
 
     case "scene_finished": {
@@ -121,9 +123,17 @@ export function dispatch(ctx: EngineContext, event: EngineEvent): EngineContext 
       return { ...ctx, state: "calm_pause", skipEvents };
     }
 
-    case "resume":
+    case "resume": {
       if (ctx.state !== "calm_pause") return ctx;
-      return { ...ctx, state: "scene_playing" };
+      const resumedState: EngineState = node.kind === "decision" || node.choices?.length
+        ? "decision_prompt"
+        : node.kind === "feedback"
+          ? "pedagogical_feedback"
+          : node.kind === "debrief"
+            ? "debrief_summary"
+            : "scene_playing";
+      return { ...ctx, state: resumedState };
+    }
 
     case "exit_to_debrief": {
       const skipEvents: SkipEvent[] = [

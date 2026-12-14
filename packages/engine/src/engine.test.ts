@@ -149,4 +149,29 @@ describe("engine FSM traversal", () => {
     expect(ctx.state).toBe("debrief_summary");
     expect(getNode(ctx)?.id).toBe("debrief");
   });
+
+  it("scene node with contentWarning stays on scene after acknowledge", () => {
+    const graph = makeGraph();
+    const scene1 = graph.nodes.find((n) => n.id === "scene1");
+    if (scene1) scene1.contentWarning = "Сцена с чувствително съдържание.";
+    let ctx = createEngine(graph);
+    ctx = dispatch(ctx, { type: "acknowledge_warning" });
+    expect(ctx.currentNodeId).toBe("scene1");
+    expect(ctx.state).toBe("content_warning");
+    ctx = dispatch(ctx, { type: "acknowledge_warning" });
+    expect(ctx.state).toBe("scene_playing");
+    expect(ctx.currentNodeId).toBe("scene1");
+  });
+
+  it("resume from calm_pause on a decision node restores decision_prompt", () => {
+    const graph = makeGraph();
+    let ctx = createEngine(graph);
+    ctx = dispatch(ctx, { type: "acknowledge_warning" });
+    ctx = dispatch(ctx, { type: "scene_finished" });
+    expect(ctx.state).toBe("decision_prompt");
+    ctx = dispatch(ctx, { type: "stop_skip" });
+    expect(ctx.state).toBe("calm_pause");
+    ctx = dispatch(ctx, { type: "resume" });
+    expect(ctx.state).toBe("decision_prompt");
+  });
 });

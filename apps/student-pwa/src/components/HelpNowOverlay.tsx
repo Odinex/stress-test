@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { HelplineConfigSchema, type HelplineConfig } from "@kbnp/schemas";
+import { HelplineConfigSchema, type HelplineConfig, type HelplineEntry } from "@kbnp/schemas";
 
 interface HelpNowOverlayProps {
   config: HelplineConfig;
@@ -8,11 +8,30 @@ interface HelpNowOverlayProps {
 
 export function HelpNowOverlay({ config, onClose }: HelpNowOverlayProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    dialogRef.current?.focus();
+    closeBtnRef.current?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        );
+        if (focusable.length === 0) return;
+        const first = focusable[0]!;
+        const last = focusable[focusable.length - 1]!;
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -26,7 +45,6 @@ export function HelpNowOverlay({ config, onClose }: HelpNowOverlayProps) {
       aria-modal="true"
       aria-label="Помощ сега"
       ref={dialogRef}
-      tabIndex={-1}
       style={{
         position: "fixed",
         inset: 0,
@@ -49,7 +67,7 @@ export function HelpNowOverlay({ config, onClose }: HelpNowOverlayProps) {
         <h2 style={{ marginTop: 0 }}>Помощ сега</h2>
         <p>Ако имаш нужда от помощ веднага:</p>
         <ul style={{ listStyle: "none", padding: 0, display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-          {sorted.map((entry) => (
+          {sorted.map((entry: HelplineEntry) => (
             <li key={entry.id}>
               <a
                 href={entry.telHref}
@@ -64,7 +82,8 @@ export function HelpNowOverlay({ config, onClose }: HelpNowOverlayProps) {
                   textAlign: "center",
                 }}
               >
-                {entry.name} — {entry.number}
+                {entry.name}
+                {entry.number ? ` — ${entry.number}` : ""}
               </a>
               {entry.availability.map((a, i) => (
                 <small key={i} style={{ display: "block", marginTop: 4, color: "#555" }}>
@@ -75,9 +94,10 @@ export function HelpNowOverlay({ config, onClose }: HelpNowOverlayProps) {
           ))}
         </ul>
         <p style={{ fontSize: "0.9rem", color: "#555" }}>
-          Или говори с доверено възрастно — учител, психолог, родител.
+          Или говори с доверен възрастен — учител, психолог, родител.
         </p>
         <button
+          ref={closeBtnRef}
           type="button"
           onClick={onClose}
           style={{ marginTop: "0.5rem", padding: "0.5rem 1rem", cursor: "pointer" }}

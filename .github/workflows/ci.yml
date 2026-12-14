@@ -20,6 +20,19 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
+  dpia-drift-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsx scripts/generate-data-dictionary.ts
+      - run: git diff --exit-code docs/compliance/dpia-data-dictionary.md
+
   accessibility:
     runs-on: ubuntu-latest
     steps:
@@ -33,3 +46,19 @@ jobs:
       - run: pnpm --filter @kbnp/student-pwa exec playwright install --with-deps chromium
       - run: pnpm --filter @kbnp/student-pwa exec vite build
       - run: pnpm --filter @kbnp/student-pwa exec playwright test
+
+  e2e-forensic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run forensic scan (static mode — no docker daemon on GH runners)
+        run: |
+          mkdir -p /tmp/kbnp-test
+          touch /tmp/kbnp-test/nginx-access.log /tmp/kbnp-test/api.log
+          LOG_DIR=/tmp/kbnp-test bash infra/tests/forensic-scan.sh

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { ScenarioGraphSchema } from "../packages/schemas/src/index.js";
 import { validateScenarioGraph } from "../packages/engine/src/index.js";
 
-const raw = JSON.parse(readFileSync("apps/student-pwa/src/scenarios/bg/house-party.v1.json", "utf-8"));
+const raw = JSON.parse(readFileSync("apps/student-pwa/public/scenarios/bg/house-party.v1.json", "utf-8"));
 const parsed = ScenarioGraphSchema.safeParse(raw);
 if (!parsed.success) {
   console.log("SCHEMA ERRORS:", JSON.stringify(parsed.error.issues, null, 2));

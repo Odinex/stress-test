@@ -14,13 +14,11 @@ describe("API guardrails", () => {
   });
 
   it("rejects oversized payloads with 413", async () => {
+    const bigBody = JSON.stringify({ data: "x".repeat(33 * 1024) });
     const res = await app.request("/api/sessions/join", {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "content-length": String(33 * 1024),
-      },
-      body: "{}",
+      headers: { "content-type": "application/json" },
+      body: bigBody,
     });
     expect(res.status).toBe(413);
   });

@@ -4,21 +4,31 @@ import { ScenarioGraphSchema, type HelplineConfig } from "@kbnp/schemas";
 import { HelpNowOverlay, loadHelplineConfig } from "./components/HelpNowOverlay.js";
 import { ScenarioView } from "./components/ScenarioView.js";
 
-async function loadPrototype() {
-  const res = await fetch("/src/scenarios/prototype-house-party.v0.json");
+async function loadScenario(): Promise<ReturnType<typeof ScenarioGraphSchema.parse>> {
+  const params = new URLSearchParams(window.location.search);
+  const scenarioParam = params.get("scenario");
+  const path = scenarioParam === "prototype"
+    ? "/scenarios/prototype-house-party.v0.json"
+    : "/scenarios/bg/house-party.v1.json";
+  const res = await fetch(path);
+  if (!res.ok) throw new Error(`Failed to load scenario: ${res.status}`);
   return ScenarioGraphSchema.parse(await res.json());
 }
 
 export function App() {
   const [ctx, setCtx] = useState<EngineContext | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [helplineConfig, setHelplineConfig] = useState<HelplineConfig | null>(null);
   const [showHelp, setShowHelp] = useState(false);
 
   useEffect(() => {
-    loadPrototype().then((graph) => setCtx(createEngine(graph)));
-    loadHelplineConfig().then(setHelplineConfig);
+    loadScenario()
+      .then((graph) => setCtx(createEngine(graph)))
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : "Грешка при зареждане"));
+    loadHelplineConfig().then(setHelplineConfig).catch(() => setHelplineConfig(null));
   }, []);
 
+  if (error) return <main style={{ padding: "2rem" }}>Грешка: {error}</main>;
   if (!ctx) return <main style={{ padding: "2rem" }}>Зареждане…</main>;
   const node = getNode(ctx);
   if (!node) return <main style={{ padding: "2rem" }}>Грешка.</main>;
@@ -33,6 +43,8 @@ export function App() {
         onChoose={(i) => setCtx(dispatch(ctx, { type: "choose", choiceIndex: i }))}
         onFeedbackAcknowledged={() => setCtx(dispatch(ctx, { type: "feedback_acknowledged" }))}
         onStopSkip={() => setCtx(dispatch(ctx, { type: "stop_skip" }))}
+        onResume={() => setCtx(dispatch(ctx, { type: "resume" }))}
+        onExitToDebrief={() => setCtx(dispatch(ctx, { type: "exit_to_debrief" }))}
       />
       <button
         type="button"

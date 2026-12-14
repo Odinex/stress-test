@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { ScenarioGraphSchema } from "../packages/schemas/src/index.js";
 
 const raw = JSON.parse(readFileSync("apps/student-pwa/src/scenarios/bg/house-party.v1.json", "utf-8"));
@@ -14,5 +14,6 @@ for (const node of graph.nodes) {
   }
   md += "\n";
 }
+mkdirSync("docs/scenarios", { recursive: true });
 writeFileSync("docs/scenarios/house-party.review.md", md);
 console.log("Exported docs/scenarios/house-party.review.md for clinical review");
