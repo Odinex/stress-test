@@ -1,0 +1,43 @@
+services:
+  edge-proxy:
+    image: nginx:1.27-alpine
+    ports:
+      - "80:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./apps/student-pwa/dist:/usr/share/nginx/html:ro
+      - ./logs/nginx:/var/log/nginx
+    depends_on:
+      - api
+    networks:
+      - kbnp
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/api.Dockerfile
+    expose:
+      - "3000"
+    environment:
+      - PORT=3000
+    networks:
+      - kbnp
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: kbnp
+      POSTGRES_USER: kbnp
+      POSTGRES_PASSWORD: kbnp_dev_only
+    volumes:
+      - ./apps/api/db:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - kbnp
+
+volumes:
+  pgdata:
+
+networks:
+  kbnp:
+    driver: bridge

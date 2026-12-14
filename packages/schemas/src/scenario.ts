@@ -6,6 +6,7 @@ export const FiveRTagSchema = z.enum([
   "record",
   "rebuke",
   "resource",
+  "non_intervention",
 ]);
 export type FiveRTag = z.infer<typeof FiveRTagSchema>;
 

@@ -15,7 +15,7 @@ export const HelplineEntrySchema = z
   .object({
     id: z.string().min(1).max(50),
     name: z.string().min(1).max(200),
-    number: z.string().min(1).max(20),
+    number: z.string().min(1).max(20).optional(),
     channels: z.array(HelplineChannelTypeSchema).min(1),
     availability: z.array(HelplineAvailabilitySchema).min(1),
     priority: z.number().int().min(1).max(100),

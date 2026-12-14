@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "vibe/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  typecheck-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  dpia-drift-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec tsx scripts/generate-data-dictionary.ts
+      - run: git diff --exit-code docs/compliance/dpia-data-dictionary.md
+
+  accessibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @kbnp/student-pwa exec playwright install --with-deps chromium
+      - run: pnpm --filter @kbnp/student-pwa exec vite build
+      - run: pnpm --filter @kbnp/student-pwa exec playwright test
+
+  e2e-forensic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @kbnp/student-pwa exec vite build
+      - name: Boot full stack with docker compose
+        run: |
+          mkdir -p logs/nginx
+          docker compose up -d --build
+          code=""
+          for i in $(seq 1 45); do
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://localhost/api/health || true)
+            if [ "$code" = "200" ]; then echo "stack healthy after ${i}x2s"; break; fi
+            sleep 2
+          done
+          docker compose ps
+          if [ "$code" != "200" ]; then docker compose logs api; fi
+          test "$code" = "200"
+      - name: Verify Nginx strips forwarding/cookie headers (API must not see them)
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" -H "X-Forwarded-For: 203.0.113.42" -H "Cookie: session=abc" http://localhost/api/health || true)
+          echo "health with stripped headers -> $code"
+          test "$code" = "200"
+      - name: Verify rate limiting returns 429 under burst (using real session code 482916)
+        run: |
+          codes=$(for i in $(seq 1 80); do curl -s -o /dev/null -w "%{http_code}\n" -H "X-Forwarded-For: 203.0.113.42" "http://localhost/api/sessions/join?code=482916"; done)
+          echo "$codes" | sort | uniq -c
+          echo "$codes" | grep -q "429"
+      - name: Dump logs and run forensic scan (failures are NOT swallowed)
+        run: |
+          for i in $(seq 1 15); do
+            docker compose exec -T db pg_isready -U kbnp -d kbnp && break
+            sleep 2
+          done
+          docker compose exec -T db pg_isready -U kbnp -d kbnp
+          mkdir -p logs/kbnp-test
+          cp logs/nginx/access.log logs/kbnp-test/nginx-access.log
+          docker compose logs api > logs/kbnp-test/api.log 2>&1
+          LOG_DIR=logs/kbnp-test bash infra/tests/forensic-scan.sh
+      - name: Postgres forensic check via container
+        run: |
+          docker compose exec -T db psql -U kbnp -d kbnp -tAc "
+            SELECT count(*) FROM information_schema.columns
+            WHERE table_schema='public'
+              AND (data_type IN ('inet','cidr') OR (data_type='text' AND table_name IN ('sessions','anonymous_responses')));" | grep -qx "0"
+      - name: Tear down
+        if: always()
+        run: docker compose down

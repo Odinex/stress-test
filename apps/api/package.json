@@ -10,6 +10,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@kbnp/schemas": "workspace:*"
+    "@hono/node-server": "^2.1.12",
+    "@kbnp/schemas": "workspace:*",
+    "hono": "^4.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
   }
 }

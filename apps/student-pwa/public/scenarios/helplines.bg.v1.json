@@ -1,0 +1,33 @@
+{
+  "version": "v1",
+  "country": "BG",
+  "verificationNote": "116 111 chat hours per research report (08:00-20:00 daily); live verification with ДАЗД and SafeNet pending before pilot.",
+  "entries": [
+    {
+      "id": "116111-voice",
+      "name": "Национална телефонна линия за деца (ДАЗД)",
+      "number": "116 111",
+      "channels": ["voice"],
+      "availability": [{ "label": "Телефон 24/7" }],
+      "priority": 1,
+      "telHref": "tel:116111"
+    },
+    {
+      "id": "124123",
+      "name": "SafeNet.bg — линия за онлайн сигнали",
+      "number": "124 123",
+      "channels": ["voice", "web"],
+      "availability": [{ "label": "Виж safenet.bg за актуални часове" }],
+      "priority": 2,
+      "telHref": "tel:124123"
+    },
+    {
+      "id": "116111-chat",
+      "name": "Чат на 116 111",
+      "channels": ["chat"],
+      "availability": [{ "label": "Чат 08:00–20:00", "hours": "08:00-20:00" }],
+      "priority": 3,
+      "telHref": "tel:116111"
+    }
+  ]
+}
