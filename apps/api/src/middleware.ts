@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Context, Next } from "hono";
+import { InMemorySessionStore } from "./session-store.js";
+import { createSessionsRouter } from "./sessions.js";
 
 const MAX_BODY_BYTES = 32 * 1024;
 const BLOCKED_HEADERS = [
@@ -37,6 +39,9 @@ export function createApp() {
 
   app.get("/health", (c) => c.json({ status: "ok" }));
   app.get("/api/health", (c) => c.json({ status: "ok" }));
+
+  const store = new InMemorySessionStore();
+  app.route("/", createSessionsRouter(store));
 
   return app;
 }
