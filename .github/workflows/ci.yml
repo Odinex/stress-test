@@ -71,14 +71,14 @@ jobs:
           test "$code" = "200"
       - name: Verify rate limiting returns 429 under burst (using real session code 482916)
         run: |
-          codes=$(for i in $(seq 1 80); do curl -s -o /dev/null -w "%{http_code}\n" "http://localhost/api/sessions/join?code=482916"; done)
+          codes=$(for i in $(seq 1 80); do curl -s -o /dev/null -w "%{http_code}\n" -H "X-Forwarded-For: 203.0.113.42" "http://localhost/api/sessions/join?code=482916"; done)
           echo "$codes" | sort | uniq -c
           echo "$codes" | grep -q "429"
       - name: Dump logs and run forensic scan (failures are NOT swallowed)
         run: |
           mkdir -p logs/kbnp-test
-          cp logs/nginx/access.log logs/kbnp-test/nginx-access.log 2>/dev/null || touch logs/kbnp-test/nginx-access.log
-          docker compose logs api > logs/kbnp-test/api.log 2>&1 || touch logs/kbnp-test/api.log
+          cp logs/nginx/access.log logs/kbnp-test/nginx-access.log
+          docker compose logs api > logs/kbnp-test/api.log 2>&1
           LOG_DIR=logs/kbnp-test bash infra/tests/forensic-scan.sh
       - name: Postgres forensic check via container
         run: |
