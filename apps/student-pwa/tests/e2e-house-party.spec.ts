@@ -25,7 +25,7 @@ test.describe("House Party E2E walkthrough", () => {
     await page.getByRole("button", { name: "Разбрах, продължи" }).click();
     await page.getByRole("button", { name: "Продължи" }).first().click();
     await page.getByRole("button", { name: /Правя снимка/ }).click();
-    await expect(page.getByRole("alert")).toContainText("НИКОГА не споделяй");
+    await expect(page.getByRole("alert")).toContainText("НИКОГА не препращай");
     await page.getByRole("button", { name: "Потвърди избора" }).click();
     await expect(page.getByRole("heading", { name: "Документиране" })).toBeVisible();
   });
