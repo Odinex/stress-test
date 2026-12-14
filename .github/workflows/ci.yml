@@ -83,6 +83,11 @@ jobs:
           echo "$codes" | grep -q "429"
       - name: Dump logs and run forensic scan (failures are NOT swallowed)
         run: |
+          for i in $(seq 1 15); do
+            docker compose exec -T db pg_isready -U kbnp -d kbnp && break
+            sleep 2
+          done
+          docker compose exec -T db pg_isready -U kbnp -d kbnp
           mkdir -p logs/kbnp-test
           cp logs/nginx/access.log logs/kbnp-test/nginx-access.log
           docker compose logs api > logs/kbnp-test/api.log 2>&1
