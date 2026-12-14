@@ -41,35 +41,47 @@ check_grep "code=$SESSION_CODE" "$LOG_DIR/api.log" "session code in query"
 check_grep "set-cookie" "$LOG_DIR/api.log" "Set-Cookie header"
 
 echo "=== Forensic scan: Postgres ==="
+PSQL_CMD=""
 if command -v psql &>/dev/null; then
-  DB_URL="${DATABASE_URL:-postgres://kbnp:kbnp_dev_only@localhost:5432/kbnp}"
-  VIOLATIONS=$(psql "$DB_URL" -tAc "
+  PSQL_CMD="psql ${DATABASE_URL:-postgres://kbnp:kbnp_dev_only@localhost:5432/kbnp}"
+elif command -v docker &>/dev/null && docker compose version &>/dev/null; then
+  PSQL_CMD="docker compose exec -T db psql -U kbnp -d kbnp"
+else
+  echo "SKIP: no psql or docker compose available (Postgres checked via separate CI step)"
+fi
+
+if [ -n "$PSQL_CMD" ]; then
+  VIOLATIONS=$($PSQL_CMD -tAc "
     SELECT count(*) FROM (
       SELECT session_code_hash::text AS v FROM sessions
       UNION ALL SELECT participant_token::text FROM anonymous_responses
       UNION ALL SELECT sgaic_sha256::text FROM anonymous_responses WHERE sgaic_sha256 IS NOT NULL
     ) t WHERE v LIKE '%$SIM_IP%' OR v LIKE '%$SESSION_CODE%';
   " 2>/dev/null || echo "QUERY_FAILED")
-  if [ "$VIOLATIONS" != "0" ]; then
+  if [ "$VIOLATIONS" = "QUERY_FAILED" ]; then
+    echo "VIOLATION: Postgres query failed"
+    FAIL=1
+  elif [ "$VIOLATIONS" != "0" ]; then
     echo "VIOLATION: $VIOLATIONS IP/session-code values found in Postgres"
     FAIL=1
   else
     echo "OK: no IP/session-code values in Postgres"
   fi
 
-  BAD_COLS=$(psql "$DB_URL" -tAc "
+  BAD_COLS=$($PSQL_CMD -tAc "
     SELECT count(*) FROM information_schema.columns
     WHERE table_schema='public'
       AND (data_type IN ('inet','cidr') OR (data_type='text' AND table_name IN ('sessions','anonymous_responses')));
   " 2>/dev/null || echo "QUERY_FAILED")
-  if [ "$BAD_COLS" != "0" ]; then
+  if [ "$BAD_COLS" = "QUERY_FAILED" ]; then
+    echo "VIOLATION: column-type query failed"
+    FAIL=1
+  elif [ "$BAD_COLS" != "0" ]; then
     echo "VIOLATION: $BAD_COLS inet/cidr/unbounded-text columns exist"
     FAIL=1
   else
     echo "OK: zero inet/cidr/unbounded-text columns in schema"
   fi
-else
-  echo "SKIP: psql not available in this environment"
 fi
 
 if [ "$FAIL" -ne 0 ]; then
