@@ -2,6 +2,12 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 test.describe("Student PWA shell accessibility", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      sessionStorage.setItem("kbnp_session_token", "e2e-seed-token");
+    });
+  });
+
   test("has no critical WCAG 2.1 AA violations", async ({ page }) => {
     await page.goto("/");
     const results = await new AxeBuilder({ page })
