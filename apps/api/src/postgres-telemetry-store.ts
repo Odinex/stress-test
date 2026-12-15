@@ -14,7 +14,9 @@ export class PostgresTelemetryStore implements TelemetryStore {
       [
         sessionId,
         payload.sessionParticipantToken,
-        (payload.surveyResponses ?? []).map((s) => (typeof s.value === "number" ? s.value : 0)),
+        (payload.surveyResponses ?? [])
+          .map((s) => s.value)
+          .filter((v): v is number => typeof v === "number"),
         JSON.stringify(payload.branchPath ?? []),
         JSON.stringify(payload.skipEvents ?? []),
         payload.sgaicSha256 ?? null,

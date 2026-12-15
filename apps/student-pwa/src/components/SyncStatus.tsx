@@ -9,6 +9,7 @@ export function SyncStatus({ pendingCount, syncing, onRetry }: SyncStatusProps) 
 
   return (
     <div
+      data-testid="sync-status"
       style={{
         position: "fixed",
         bottom: 16,
@@ -35,6 +36,8 @@ export function SyncStatus({ pendingCount, syncing, onRetry }: SyncStatusProps) 
           </span>
           <button
             type="button"
+            data-testid="retry-sync"
+            aria-label="Повтори синхронизацията"
             onClick={onRetry}
             style={{
               padding: "0.35rem 0.75rem",

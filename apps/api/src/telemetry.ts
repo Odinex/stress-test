@@ -22,6 +22,10 @@ export function createTelemetryRouter(
       return c.json({ error: "session_not_found" }, 404);
     }
 
+    if (session.expiresAt <= new Date()) {
+      return c.json({ error: "expired" }, 410);
+    }
+
     const record = await telemetryStore.insertTelemetry(sessionId, payload);
     return c.json(
       {

@@ -137,6 +137,22 @@ describe("POST /api/telemetry", () => {
     expect(res.status).toBe(404);
   });
 
+  it("rejects with 410 when session has expired", async () => {
+    const { app: app2, sessionStore } = makeApp();
+    const session = await createSession(app2);
+    const record = await sessionStore.findById(session.sessionId);
+    expect(record).not.toBeNull();
+    record!.expiresAt = new Date(Date.now() - 1000);
+    const res = await app2.request("/api/telemetry", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(validTelemetryBody(session.sessionId)),
+    });
+    expect(res.status).toBe(410);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe("expired");
+  });
+
   it("rejects multipart/form-data with 415", async () => {
     const app2 = new Hono();
     app2.use("*", bodyLimit({ maxSize: 32 * 1024 }));
