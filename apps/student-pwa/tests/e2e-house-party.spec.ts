@@ -2,6 +2,12 @@ import { test, expect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 test.describe("House Party E2E walkthrough", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      sessionStorage.setItem("kbnp_session_token", "e2e-seed-token");
+    });
+  });
+
   test("full path: warning -> scene -> warning -> scene -> decision -> feedback -> debrief", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Предупреждение за съдържание" })).toBeVisible();
