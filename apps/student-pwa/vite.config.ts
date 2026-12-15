@@ -16,8 +16,39 @@ export default defineConfig({
         background_color: "#ffffff",
       },
       workbox: {
+        clientsClaim: true,
+        skipWaiting: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ["**/*.{js,css,html,svg,png,woff2,json,vtt,webm,mp4}"],
         maximumFileSizeToCacheInBytes: 15 * 1024 * 1024,
+        navigateFallback: "/index.html",
+        runtimeCaching: [
+          {
+            urlPattern: /\/scenarios\/.*\.json$/,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "kbnp-scenarios",
+              expiration: { maxEntries: 50, maxAgeSeconds: 30 * 24 * 60 * 60 },
+            },
+          },
+          {
+            urlPattern: /\/subtitles\/.*\.vtt$/,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "kbnp-subtitles",
+              expiration: { maxEntries: 50, maxAgeSeconds: 30 * 24 * 60 * 60 },
+            },
+          },
+          {
+            urlPattern: /\.(?:webm|mp4|png|jpe?g|svg|webp|woff2)$/,
+            handler: "CacheFirst",
+            options: {
+              cacheName: "kbnp-media",
+              expiration: { maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+        ],
       },
     }),
   ],
