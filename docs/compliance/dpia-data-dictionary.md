@@ -32,6 +32,7 @@ _Auto-generated from `packages/schemas` zod definitions. Do not edit by hand._
 - `BranchStepSchema` — strict zod schema (rejects unknown keys)
 - `SkipEventSchema` — strict zod schema (rejects unknown keys)
 - `TelemetryPayloadSchema` — strict zod schema (rejects unknown keys)
+- `TelemetryRequestSchema` — strict zod schema (rejects unknown keys)
 
 ## Data Retention
 

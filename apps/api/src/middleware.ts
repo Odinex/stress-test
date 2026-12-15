@@ -2,7 +2,9 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Context, Next } from "hono";
 import { InMemorySessionStore, type SessionStore } from "./session-store.js";
+import { InMemoryTelemetryStore, type TelemetryStore } from "./telemetry-store.js";
 import { createSessionsRouter } from "./sessions.js";
+import { createTelemetryRouter } from "./telemetry.js";
 
 const MAX_BODY_BYTES = 32 * 1024;
 const BLOCKED_HEADERS = [
@@ -15,7 +17,7 @@ const BLOCKED_HEADERS = [
   "cf-ray",
 ];
 
-export function createApp(store?: SessionStore) {
+export function createApp(store?: SessionStore, telemetryStore?: TelemetryStore) {
   const app = new Hono();
 
   app.use("*", bodyLimit({ maxSize: MAX_BODY_BYTES }));
@@ -40,7 +42,11 @@ export function createApp(store?: SessionStore) {
   app.get("/health", (c) => c.json({ status: "ok" }));
   app.get("/api/health", (c) => c.json({ status: "ok" }));
 
-  app.route("/", createSessionsRouter(store ?? new InMemorySessionStore()));
+  const sessionStore = store ?? new InMemorySessionStore();
+  const tStore = telemetryStore ?? new InMemoryTelemetryStore();
+
+  app.route("/", createSessionsRouter(sessionStore));
+  app.route("/", createTelemetryRouter(sessionStore, tStore));
 
   return app;
 }
