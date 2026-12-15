@@ -2,6 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const VALID_CODE = "123456";
+const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 const PARTICIPANT_TOKEN = "e2e-participant-token";
 
 function mockJoinSuccess(page: Page) {
@@ -10,7 +11,7 @@ function mockJoinSuccess(page: Page) {
       status: 200,
       contentType: "application/json",
       body: JSON.stringify({
-        sessionId: "11111111-1111-4111-8111-111111111111",
+        sessionId: SESSION_ID,
         sessionParticipantToken: PARTICIPANT_TOKEN,
         expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
       }),
@@ -45,6 +46,9 @@ test.describe("Zero-registration session join", () => {
     await expect
       .poll(() => page.evaluate(() => sessionStorage.getItem("kbnp_session_token")))
       .toBe(PARTICIPANT_TOKEN);
+    await expect
+      .poll(() => page.evaluate(() => sessionStorage.getItem("kbnp_session_id")))
+      .toBe(SESSION_ID);
   });
 
   test("QR deep-link /?code=XXXXXX joins instantly without manual entry", async ({ page, context }) => {
@@ -87,6 +91,32 @@ test.describe("Zero-registration session join", () => {
     await page.getByRole("button", { name: "Присъедини се" }).click();
 
     await expect(page.getByRole("alert")).toContainText("Твърде много неуспешни опити");
+  });
+
+  test("expired session (410) shows feedback and clears stored credentials", async ({ page }) => {
+    await page.route("**/api/sessions/join", (route) =>
+      route.fulfill({
+        status: 410,
+        contentType: "application/json",
+        body: JSON.stringify({ error: "expired" }),
+      }),
+    );
+    await page.goto("/");
+    await page.getByLabel("6-цифрен код").fill(VALID_CODE);
+    await page.getByRole("button", { name: "Присъедини се" }).click();
+
+    await expect(page.getByRole("alert")).toContainText("сесия вече е изтекла");
+    expect(await page.evaluate(() => sessionStorage.getItem("kbnp_session_token"))).toBeNull();
+    expect(await page.evaluate(() => sessionStorage.getItem("kbnp_session_id"))).toBeNull();
+  });
+
+  test("malformed ?code= deep-link resets the input and shows why auto-join did not fire", async ({
+    page,
+  }) => {
+    await page.goto("/?code=12ab");
+    await expect(page.getByRole("alert")).toContainText("Невалиден код");
+    await expect(page.getByLabel("6-цифрен код")).toHaveValue("");
+    await expect(page.getByRole("button", { name: "Присъедини се" })).toBeDisabled();
   });
 
   test("join view has zero WCAG 2.1 AA violations and sets no cookies", async ({ page, context }) => {

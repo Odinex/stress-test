@@ -28,11 +28,15 @@ export function App() {
   const [showHelp, setShowHelp] = useState(false);
 
   useEffect(() => {
+    loadHelplineConfig().then(setHelplineConfig).catch(() => setHelplineConfig(null));
+  }, []);
+
+  useEffect(() => {
+    if (!participantToken) return;
     loadScenario()
       .then((graph) => setCtx(createEngine(graph)))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Грешка при зареждане"));
-    loadHelplineConfig().then(setHelplineConfig).catch(() => setHelplineConfig(null));
-  }, []);
+  }, [participantToken]);
 
   const mainStyle: React.CSSProperties = {
     fontFamily: "system-ui, sans-serif",
@@ -47,9 +51,14 @@ export function App() {
   } else if (!participantToken) {
     content = (
       <SessionJoinView
-        onJoined={(token) => {
-          storage.setSessionToken(token);
-          setParticipantToken(token);
+        onJoined={({ participantToken, sessionId }) => {
+          storage.setSessionToken(participantToken);
+          storage.setSessionId(sessionId);
+          setParticipantToken(participantToken);
+        }}
+        onExpired={() => {
+          storage.clearSessionToken();
+          storage.clearSessionId();
         }}
       />
     );

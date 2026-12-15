@@ -1,8 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { SESSION_CODE_REGEX } from "@kbnp/schemas";
 
+export interface JoinResult {
+  participantToken: string;
+  sessionId: string;
+}
+
 interface SessionJoinViewProps {
-  onJoined: (participantToken: string) => void;
+  onJoined: (result: JoinResult) => void;
+  onExpired: () => void;
 }
 
 type JoinError = "invalid_code" | "locked" | "expired" | "network";
@@ -15,6 +21,7 @@ const ERROR_MESSAGES: Record<JoinError, string> = {
 };
 
 interface JoinSuccessResponse {
+  sessionId: string;
   sessionParticipantToken: string;
 }
 
@@ -26,7 +33,7 @@ function scrubCodeFromUrl(): void {
   window.history.replaceState(null, "", window.location.pathname + (qs ? `?${qs}` : ""));
 }
 
-export function SessionJoinView({ onJoined }: SessionJoinViewProps) {
+export function SessionJoinView({ onJoined, onExpired }: SessionJoinViewProps) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<JoinError | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -52,14 +59,16 @@ export function SessionJoinView({ onJoined }: SessionJoinViewProps) {
       if (res.ok) {
         const data = (await res.json()) as JoinSuccessResponse;
         scrubCodeFromUrl();
-        onJoined(data.sessionParticipantToken);
+        onJoined({ participantToken: data.sessionParticipantToken, sessionId: data.sessionId });
         return;
       }
       const body = (await res.json().catch(() => null)) as { error?: string } | null;
       if (res.status === 401 || body?.error === "invalid_code") setError("invalid_code");
       else if (res.status === 429 || body?.error === "locked") setError("locked");
-      else if (res.status === 410 || body?.error === "expired") setError("expired");
-      else setError("network");
+      else if (res.status === 410 || body?.error === "expired") {
+        setError("expired");
+        onExpired();
+      } else setError("network");
     } catch {
       setError("network");
     } finally {
@@ -72,10 +81,11 @@ export function SessionJoinView({ onJoined }: SessionJoinViewProps) {
     const preset = new URLSearchParams(window.location.search).get("code");
     if (preset === null) return;
     autoJoinAttempted.current = true;
-    setCode(preset.slice(0, 6));
     if (SESSION_CODE_REGEX.test(preset)) {
+      setCode(preset);
       void submit(preset);
     } else {
+      setCode("");
       setError("invalid_code");
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
