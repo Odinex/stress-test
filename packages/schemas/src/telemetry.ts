@@ -40,3 +40,11 @@ export const TelemetryPayloadSchema = z
   })
   .strict();
 export type TelemetryPayload = z.infer<typeof TelemetryPayloadSchema>;
+
+export const TelemetryRequestSchema = z
+  .object({
+    sessionId: z.string().uuid(),
+    payload: TelemetryPayloadSchema,
+  })
+  .strict();
+export type TelemetryRequest = z.infer<typeof TelemetryRequestSchema>;

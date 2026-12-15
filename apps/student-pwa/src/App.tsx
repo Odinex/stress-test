@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createEngine, dispatch, getNode, type EngineContext } from "@kbnp/engine";
-import { ScenarioGraphSchema, type HelplineConfig } from "@kbnp/schemas";
+import { ScenarioGraphSchema, type HelplineConfig, type TelemetryPayload } from "@kbnp/schemas";
 import { HelpNowOverlay, loadHelplineConfig } from "./components/HelpNowOverlay.js";
 import { PreloadStatus } from "./components/PreloadStatus.js";
 import { ScenarioView } from "./components/ScenarioView.js";
 import { SessionJoinView } from "./components/SessionJoinView.js";
+import { SyncStatus } from "./components/SyncStatus.js";
 import { createCookieLessStorage } from "./storage.js";
+import { createTelemetrySyncService, type TelemetrySyncService } from "./telemetry-sync.js";
 import {
   collectGraphAssetUrls,
   getBaseAssetUrls,
@@ -35,6 +37,10 @@ export function App() {
   const [preloadProgress, setPreloadProgress] = useState<PrefetchProgress | null>(null);
   const [preloadComplete, setPreloadComplete] = useState(false);
   const requestedAssets = useRef(new Set<string>());
+  const [syncService, setSyncService] = useState<TelemetrySyncService | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [syncing, setSyncing] = useState(false);
+  const lastTelemetryRef = useRef<string>("");
 
   useEffect(() => {
     loadHelplineConfig().then(setHelplineConfig).catch(() => setHelplineConfig(null));
@@ -46,6 +52,42 @@ export function App() {
       .then((graph) => setCtx(createEngine(graph)))
       .catch((e: unknown) => setError(e instanceof Error ? e.message : "Грешка при зареждане"));
   }, [participantToken]);
+
+  useEffect(() => {
+    const sessionId = storage.getSessionId();
+    if (!participantToken || !sessionId) return;
+    const service = createTelemetrySyncService(participantToken, sessionId);
+    service.onSync((result) => {
+      setPendingCount(result.pending);
+      setSyncing(false);
+    });
+    service.start();
+    setSyncService(service);
+    void service.getPending().then(setPendingCount);
+    return () => {
+      service.stop();
+      setSyncService(null);
+    };
+  }, [participantToken, storage]);
+
+  useEffect(() => {
+    if (!syncService || !ctx || !participantToken) return;
+    const payload: TelemetryPayload = {
+      sessionParticipantToken: participantToken,
+      branchPath: ctx.branchPath,
+      skipEvents: ctx.skipEvents,
+    };
+    const serialized = JSON.stringify(payload);
+    if (serialized === lastTelemetryRef.current) return;
+    lastTelemetryRef.current = serialized;
+    void syncService.queue(payload).then(() => {
+      setSyncing(true);
+      void syncService.flush().then((result) => {
+        setPendingCount(result.pending);
+        setSyncing(false);
+      });
+    });
+  }, [syncService, ctx, participantToken]);
 
   useEffect(() => {
     if (!preload || !ctx) return;
@@ -113,6 +155,18 @@ export function App() {
   return (
     <main style={mainStyle}>
       {content}
+      <SyncStatus
+        pendingCount={pendingCount}
+        syncing={syncing}
+        onRetry={() => {
+          if (!syncService) return;
+          setSyncing(true);
+          void syncService.flush().then((result) => {
+            setPendingCount(result.pending);
+            setSyncing(false);
+          });
+        }}
+      />
       <button
         type="button"
         onClick={() => setShowHelp(true)}

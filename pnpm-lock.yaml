@@ -62,6 +62,9 @@ importers:
       '@kbnp/schemas':
         specifier: workspace:*
         version: link:../../packages/schemas
+      idb:
+        specifier: ^7.1.1
+        version: 7.1.1
       react:
         specifier: ^18.3.1
         version: 18.3.1
