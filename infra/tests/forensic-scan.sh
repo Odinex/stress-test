@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# E2E Zero-PII forensic scan: asserts zero IPs, zero session codes, zero cookies
-# across Postgres, API logs, and edge proxy logs after a simulated session.
+# E2E Zero-PII forensic scan: asserts zero IPs, zero session codes, zero cookies,
+# zero free-text PII across Postgres, API logs, and edge proxy logs after a
+# simulated 30-client classroom run.
 # Missing log files are a FAILURE, not a silent pass. Exits non-zero on any violation.
 set -euo pipefail
 
@@ -30,15 +31,43 @@ check_grep() {
   fi
 }
 
+check_grep_all() {
+  local file="$1" label="$2"
+  shift 2
+  if ! check_file_exists "$file"; then return; fi
+  local found=0
+  for pattern in "$@"; do
+    if grep -qi -- "$pattern" "$file"; then
+      echo "VIOLATION: $label ('$pattern') found in $file"
+      found=1
+    fi
+  done
+  if [ "$found" -eq 0 ]; then
+    echo "OK: no $label in $file"
+  else
+    FAIL=1
+  fi
+}
+
 echo "=== Forensic scan: edge proxy logs ==="
 check_grep "$SIM_IP" "$LOG_DIR/nginx-access.log" "client IP"
 check_grep "code=$SESSION_CODE" "$LOG_DIR/nginx-access.log" "session code in query"
 check_grep "$SESSION_CODE" "$LOG_DIR/nginx-access.log" "raw session code"
+check_grep_all "$LOG_DIR/nginx-access.log" "IPv4 addresses" \
+  '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b'
+check_grep_all "$LOG_DIR/nginx-access.log" "forwarding headers" \
+  'X-Forwarded-For' 'X-Real-IP' 'CF-Connecting-IP'
+check_grep_all "$LOG_DIR/nginx-access.log" "cookie values" \
+  'set-cookie' 'cookie:'
 
 echo "=== Forensic scan: API logs ==="
 check_grep "$SIM_IP" "$LOG_DIR/api.log" "client IP"
 check_grep "code=$SESSION_CODE" "$LOG_DIR/api.log" "session code in query"
 check_grep "set-cookie" "$LOG_DIR/api.log" "Set-Cookie header"
+check_grep_all "$LOG_DIR/api.log" "IPv4 addresses" \
+  '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b'
+check_grep_all "$LOG_DIR/api.log" "raw 6-digit session codes" \
+  '\b[0-9]{6}\b'
 
 echo "=== Forensic scan: Postgres ==="
 PSQL_CMD=""
@@ -59,7 +88,9 @@ if [ -n "$PSQL_CMD" ]; then
       SELECT session_code_hash::text AS v FROM sessions
       UNION ALL SELECT participant_token::text FROM anonymous_responses
       UNION ALL SELECT sgaic_sha256::text FROM anonymous_responses WHERE sgaic_sha256 IS NOT NULL
-    ) t WHERE v LIKE '%$SIM_IP%' OR v LIKE '%$SESSION_CODE%';
+      UNION ALL SELECT branch_path::text FROM anonymous_responses
+      UNION ALL SELECT skip_events::text FROM anonymous_responses
+    ) t WHERE v LIKE '%$SIM_IP%' OR v ~ '[0-9]{6}';
   ") || { echo "VIOLATION: Postgres query failed: $(cat /tmp/kbnp-psql-err.txt)"; FAIL=1; }
   if [ "${VIOLATIONS:-QUERY_FAILED}" = "QUERY_FAILED" ]; then
     [ "$FAIL" -eq 0 ] && echo "VIOLATION: Postgres query returned no result"
@@ -84,6 +115,15 @@ if [ -n "$PSQL_CMD" ]; then
     FAIL=1
   else
     echo "OK: zero inet/cidr/unbounded-text columns in schema"
+  fi
+
+  TELEMETRY_COUNT=$(run_psql "
+    SELECT count(*) FROM anonymous_responses;
+  ") || { echo "VIOLATION: telemetry count query failed: $(cat /tmp/kbnp-psql-err.txt)"; FAIL=1; }
+  if [ "${TELEMETRY_COUNT:-QUERY_FAILED}" = "QUERY_FAILED" ]; then
+    FAIL=1
+  else
+    echo "INFO: anonymous_responses row count = $TELEMETRY_COUNT"
   fi
 fi
 
