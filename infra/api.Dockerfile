@@ -10,4 +10,4 @@ FROM node:22-alpine
 WORKDIR /app
 COPY --from=builder /app /app
 EXPOSE 3000
-CMD ["pnpm", "exec", "tsx", "apps/api/src/index.ts"]
+CMD ["node", "--import", "tsx", "apps/api/src/index.ts"]
