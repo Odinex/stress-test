@@ -1,9 +1,10 @@
-import { createHash, randomInt, randomUUID } from "node:crypto";
+import { createHmac, randomInt, randomUUID } from "node:crypto";
 
 export const SESSION_CODE_MIN = 0;
 export const SESSION_CODE_MAX = 999999;
 export const SESSION_TTL_MINUTES = 120;
 export const MAX_FAILED_ATTEMPTS = 10;
+export const FREE_ATTEMPTS = 2;
 export const BASE_BACKOFF_MS = 1000;
 
 export interface SessionRecord {
@@ -21,35 +22,29 @@ export interface CreateSessionInput {
   durationMinutes: number;
 }
 
-export interface CreateSessionResult {
-  sessionId: string;
-  code: string;
-  joinUrl: string;
-  expiresAt: string;
-}
-
-export interface JoinSessionResult {
-  ok: boolean;
-  reason?: "not_found" | "expired" | "locked" | "invalid_code";
-  participantToken?: string;
-  retryAfterMs?: number;
-}
-
 export function generateSessionCode(): string {
   return String(randomInt(SESSION_CODE_MIN, SESSION_CODE_MAX + 1)).padStart(6, "0");
 }
 
 export function hashSessionCode(code: string, secret: string): string {
-  return createHash("sha256").update(`${secret}:${code}`).digest("hex");
+  return createHmac("sha256", secret).update(code).digest("hex");
 }
 
 export function backoffDelayMs(failedAttempts: number): number {
-  return BASE_BACKOFF_MS * 2 ** Math.max(0, failedAttempts - 1);
+  return BASE_BACKOFF_MS * 2 ** Math.max(0, failedAttempts - FREE_ATTEMPTS);
+}
+
+export function shouldLock(failedAttempts: number): boolean {
+  return failedAttempts > FREE_ATTEMPTS;
+}
+
+export function isHardLocked(failedAttempts: number): boolean {
+  return failedAttempts >= MAX_FAILED_ATTEMPTS;
 }
 
 export interface SessionStore {
   createSession(input: CreateSessionInput, codeHash: string, expiresAt: Date): Promise<SessionRecord>;
-  findByCodeHash(codeHash: string): Promise<SessionRecord | null>;
+  findActiveByCodeHash(codeHash: string): Promise<SessionRecord | null>;
   findById(sessionId: string): Promise<SessionRecord | null>;
   recordFailedAttempt(sessionId: string): Promise<{ failedAttempts: number; lockedUntil: Date | null }>;
   resetFailedAttempts(sessionId: string): Promise<void>;
@@ -75,10 +70,13 @@ export class InMemorySessionStore implements SessionStore {
     return record;
   }
 
-  async findByCodeHash(codeHash: string): Promise<SessionRecord | null> {
+  async findActiveByCodeHash(codeHash: string): Promise<SessionRecord | null> {
     const id = this.byHash.get(codeHash);
     if (!id) return null;
-    return this.sessions.get(id) ?? null;
+    const record = this.sessions.get(id);
+    if (!record) return null;
+    if (record.expiresAt <= new Date()) return null;
+    return record;
   }
 
   async findById(sessionId: string): Promise<SessionRecord | null> {
@@ -90,10 +88,12 @@ export class InMemorySessionStore implements SessionStore {
     if (!record) throw new Error("session not found");
     record.failedAttempts += 1;
     let lockedUntil: Date | null = null;
-    if (record.failedAttempts >= MAX_FAILED_ATTEMPTS) {
+    if (isHardLocked(record.failedAttempts)) {
+      lockedUntil = record.expiresAt;
+    } else if (shouldLock(record.failedAttempts)) {
       lockedUntil = new Date(Date.now() + backoffDelayMs(record.failedAttempts));
-      record.lockedUntil = lockedUntil;
     }
+    record.lockedUntil = lockedUntil;
     return { failedAttempts: record.failedAttempts, lockedUntil };
   }
 

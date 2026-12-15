@@ -1,6 +1,8 @@
 import type { Pool } from "pg";
 import type { SessionRecord, SessionStore } from "./session-store.js";
-import { backoffDelayMs } from "./session-store.js";
+import { backoffDelayMs, isHardLocked, shouldLock } from "./session-store.js";
+
+const MAX_DB_ATTEMPTS = 20;
 
 export class PostgresSessionStore implements SessionStore {
   constructor(private pool: Pool) {}
@@ -19,10 +21,13 @@ export class PostgresSessionStore implements SessionStore {
     return mapRow(res.rows[0]);
   }
 
-  async findByCodeHash(codeHash: string): Promise<SessionRecord | null> {
+  async findActiveByCodeHash(codeHash: string): Promise<SessionRecord | null> {
     const res = await this.pool.query(
       `SELECT id, session_code_hash, grade_tag, failed_attempts, locked_until, created_at, expires_at
-       FROM sessions WHERE session_code_hash = $1`,
+       FROM sessions
+       WHERE session_code_hash = $1 AND expires_at > now()
+       ORDER BY created_at DESC
+       LIMIT 1`,
       [codeHash],
     );
     if (res.rows.length === 0) return null;
@@ -42,20 +47,30 @@ export class PostgresSessionStore implements SessionStore {
   async recordFailedAttempt(sessionId: string): Promise<{ failedAttempts: number; lockedUntil: Date | null }> {
     const res = await this.pool.query(
       `UPDATE sessions
-       SET failed_attempts = failed_attempts + 1,
-           locked_until = CASE
-             WHEN failed_attempts + 1 >= $2 THEN now() + make_interval(secs => $3)
-             ELSE locked_until
-           END
+       SET failed_attempts = LEAST(failed_attempts + 1, $2)
        WHERE id = $1
-       RETURNING failed_attempts, locked_until`,
-      [sessionId, 10, backoffDelayMs(10) / 1000],
+       RETURNING failed_attempts, expires_at`,
+      [sessionId, MAX_DB_ATTEMPTS],
     );
     const row = res.rows[0];
-    return {
-      failedAttempts: row.failed_attempts as number,
-      lockedUntil: row.locked_until as Date | null,
-    };
+    const failedAttempts = row.failed_attempts as number;
+    const expiresAt = row.expires_at as Date;
+
+    let lockedUntil: Date | null = null;
+    if (isHardLocked(failedAttempts)) {
+      lockedUntil = expiresAt;
+    } else if (shouldLock(failedAttempts)) {
+      lockedUntil = new Date(Date.now() + backoffDelayMs(failedAttempts));
+    }
+
+    if (lockedUntil) {
+      await this.pool.query(
+        `UPDATE sessions SET locked_until = $2 WHERE id = $1`,
+        [sessionId, lockedUntil],
+      );
+    }
+
+    return { failedAttempts, lockedUntil };
   }
 
   async resetFailedAttempts(sessionId: string): Promise<void> {

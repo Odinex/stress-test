@@ -12,7 +12,15 @@ import {
   type SessionStore,
 } from "./session-store.js";
 
-const CODE_HASH_SECRET = process.env.SESSION_CODE_HASH_SECRET ?? "dev-only-secret-change-me";
+function resolveCodeHashSecret(): string {
+  const secret = process.env.SESSION_CODE_HASH_SECRET;
+  if (!secret && process.env.NODE_ENV === "production") {
+    throw new Error("SESSION_CODE_HASH_SECRET is required in production");
+  }
+  return secret ?? "dev-only-secret-change-me";
+}
+
+const CODE_HASH_SECRET = resolveCodeHashSecret();
 
 export function createSessionsRouter(store: SessionStore): Hono {
   const app = new Hono();
@@ -24,21 +32,28 @@ export function createSessionsRouter(store: SessionStore): Hono {
       return c.json({ error: "invalid_request" }, 400);
     }
 
-    const code = generateSessionCode();
-    const codeHash = hashSessionCode(code, CODE_HASH_SECRET);
     const expiresAt = new Date(Date.now() + parsed.data.durationMinutes * 60 * 1000);
+
+    let code: string;
+    let codeHash: string;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      code = generateSessionCode();
+      codeHash = hashSessionCode(code, CODE_HASH_SECRET);
+      const existing = await store.findActiveByCodeHash(codeHash);
+      if (!existing) break;
+    }
 
     const session = await store.createSession(
       { gradeTag: parsed.data.gradeTag, durationMinutes: parsed.data.durationMinutes },
-      codeHash,
+      codeHash!,
       expiresAt,
     );
 
     return c.json(
       {
         sessionId: session.id,
-        code,
-        joinUrl: `/join?session=${session.id}`,
+        code: code!,
+        joinUrl: `/join?session=${session.id}&code=${code!}`,
         expiresAt: session.expiresAt.toISOString(),
       },
       201,
@@ -59,7 +74,7 @@ export function createSessionsRouter(store: SessionStore): Hono {
     if (parsed.data.sessionId) {
       session = await store.findById(parsed.data.sessionId);
     } else {
-      session = await store.findByCodeHash(submittedHash);
+      session = await store.findActiveByCodeHash(submittedHash);
     }
 
     if (!session) {
@@ -77,7 +92,7 @@ export function createSessionsRouter(store: SessionStore): Hono {
 
     if (session.sessionCodeHash !== submittedHash) {
       const result = await store.recordFailedAttempt(session.id);
-      if (result.failedAttempts >= MAX_FAILED_ATTEMPTS && result.lockedUntil) {
+      if (result.lockedUntil && result.lockedUntil > now) {
         const retryAfterMs = result.lockedUntil.getTime() - now.getTime();
         return c.json({ error: "locked", retryAfterMs }, 429);
       }
@@ -88,6 +103,7 @@ export function createSessionsRouter(store: SessionStore): Hono {
     await store.resetFailedAttempts(session.id);
     return c.json(
       {
+        sessionId: session.id,
         sessionParticipantToken: randomUUID(),
         expiresAt: session.expiresAt.toISOString(),
       },

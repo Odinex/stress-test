@@ -1,7 +1,12 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import { InMemorySessionStore, MAX_FAILED_ATTEMPTS } from "../src/session-store.js";
+import {
+  InMemorySessionStore,
+  MAX_FAILED_ATTEMPTS,
+  FREE_ATTEMPTS,
+  backoffDelayMs,
+} from "../src/session-store.js";
 import { createSessionsRouter } from "../src/sessions.js";
 
 function makeApp() {
@@ -28,7 +33,8 @@ describe("POST /api/sessions", () => {
     const result = await createSession(app);
     expect(result.sessionId).toMatch(/^[0-9a-f-]{36}$/);
     expect(result.code).toMatch(/^\d{6}$/);
-    expect(result.joinUrl).toContain(result.sessionId);
+    expect(result.joinUrl).toContain(`code=${result.code}`);
+    expect(result.joinUrl).toContain(`session=${result.sessionId}`);
     expect(new Date(result.expiresAt).getTime()).toBeGreaterThan(Date.now());
   });
 
@@ -64,7 +70,7 @@ describe("POST /api/sessions", () => {
 });
 
 describe("POST /api/sessions/join", () => {
-  it("returns a sessionParticipantToken on valid join", async () => {
+  it("returns sessionId and sessionParticipantToken on valid join", async () => {
     const { app } = makeApp();
     const session = await createSession(app);
     const res = await app.request("/api/sessions/join", {
@@ -74,11 +80,12 @@ describe("POST /api/sessions/join", () => {
     });
     expect(res.status).toBe(200);
     const body = await res.json();
+    expect(body.sessionId).toBe(session.sessionId);
     expect(body.sessionParticipantToken).toMatch(/^[0-9a-f-]{36}$/);
     expect(body.expiresAt).toBeDefined();
   });
 
-  it("returns token on valid join without sessionId (hash lookup)", async () => {
+  it("returns sessionId on valid join without sessionId in request (hash lookup)", async () => {
     const { app } = makeApp();
     const session = await createSession(app);
     const res = await app.request("/api/sessions/join", {
@@ -88,6 +95,7 @@ describe("POST /api/sessions/join", () => {
     });
     expect(res.status).toBe(200);
     const body = await res.json();
+    expect(body.sessionId).toBe(session.sessionId);
     expect(body.sessionParticipantToken).toMatch(/^[0-9a-f-]{36}$/);
   });
 
@@ -103,18 +111,68 @@ describe("POST /api/sessions/join", () => {
     }
   });
 
-  it("rejects wrong code with 401 invalid_code", async () => {
+  it("rejects wrong code with 401 invalid_code (free attempts, no lock)", async () => {
     const { app } = makeApp();
     const session = await createSession(app);
     const wrongCode = session.code === "000000" ? "000001" : "000000";
+    for (let i = 0; i < FREE_ATTEMPTS; i++) {
+      const res = await app.request("/api/sessions/join", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionCode: wrongCode, sessionId: session.sessionId }),
+      });
+      expect(res.status).toBe(401);
+      const body = await res.json();
+      expect(body.error).toBe("invalid_code");
+    }
+  });
+
+  it("enforces server-side lock from attempt 3 (exponential backoff)", async () => {
+    const { app } = makeApp();
+    const session = await createSession(app);
+    const wrongCode = session.code === "000000" ? "000001" : "000000";
+
+    for (let i = 0; i < FREE_ATTEMPTS; i++) {
+      await app.request("/api/sessions/join", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionCode: wrongCode, sessionId: session.sessionId }),
+      });
+    }
+
     const res = await app.request("/api/sessions/join", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ sessionCode: wrongCode, sessionId: session.sessionId }),
     });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(429);
     const body = await res.json();
-    expect(body.error).toBe("invalid_code");
+    expect(body.error).toBe("locked");
+    expect(body.retryAfterMs).toBeGreaterThan(0);
+    expect(body.retryAfterMs).toBeLessThanOrEqual(backoffDelayMs(FREE_ATTEMPTS + 1));
+  });
+
+  it("hard locks at MAX_FAILED_ATTEMPTS and rejects even valid code", async () => {
+    const { app } = makeApp();
+    const session = await createSession(app);
+    const wrongCode = session.code === "000000" ? "000001" : "000000";
+
+    let lastRes;
+    for (let i = 0; i < MAX_FAILED_ATTEMPTS; i++) {
+      lastRes = await app.request("/api/sessions/join", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ sessionCode: wrongCode, sessionId: session.sessionId }),
+      });
+    }
+    expect(lastRes!.status).toBe(429);
+
+    const validRes = await app.request("/api/sessions/join", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sessionCode: session.code, sessionId: session.sessionId }),
+    });
+    expect(validRes.status).toBe(429);
   });
 
   it("rejects unknown session code with 401", async () => {
@@ -143,36 +201,18 @@ describe("POST /api/sessions/join", () => {
     expect(body.error).toBe("expired");
   });
 
-  it("locks out after MAX_FAILED_ATTEMPTS wrong codes with exponential backoff", async () => {
-    const { app } = makeApp();
-    const session = await createSession(app);
-    const wrongCode = session.code === "000000" ? "000001" : "000000";
-
-    for (let i = 0; i < MAX_FAILED_ATTEMPTS - 1; i++) {
-      const res = await app.request("/api/sessions/join", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ sessionCode: wrongCode, sessionId: session.sessionId }),
-      });
-      expect(res.status).toBe(401);
-    }
-
-    const lockRes = await app.request("/api/sessions/join", {
+  it("expired session code does not match active lookup (collision guard)", async () => {
+    const { app, store } = makeApp();
+    const session = await createSession(app, "grade-9", 30);
+    const record = await store.findById(session.sessionId);
+    expect(record).not.toBeNull();
+    record!.expiresAt = new Date(Date.now() - 1000);
+    const res = await app.request("/api/sessions/join", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sessionCode: wrongCode, sessionId: session.sessionId }),
+      body: JSON.stringify({ sessionCode: session.code }),
     });
-    expect(lockRes.status).toBe(429);
-    const lockBody = await lockRes.json();
-    expect(lockBody.error).toBe("locked");
-    expect(lockBody.retryAfterMs).toBeGreaterThan(0);
-
-    const validRes = await app.request("/api/sessions/join", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sessionCode: session.code, sessionId: session.sessionId }),
-    });
-    expect(validRes.status).toBe(429);
+    expect(res.status).toBe(401);
   });
 
   it("does not set cookies on any response", async () => {
