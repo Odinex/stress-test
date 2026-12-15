@@ -5,6 +5,7 @@ export const SESSION_CODE_REGEX = /^\d{6}$/;
 export const SessionJoinRequestSchema = z
   .object({
     sessionCode: z.string().regex(SESSION_CODE_REGEX),
+    sessionId: z.string().uuid().optional(),
   })
   .strict();
 export type SessionJoinRequest = z.infer<typeof SessionJoinRequestSchema>;
