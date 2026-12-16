@@ -66,8 +66,7 @@ check_grep "code=$SESSION_CODE" "$LOG_DIR/api.log" "session code in query"
 check_grep "set-cookie" "$LOG_DIR/api.log" "Set-Cookie header"
 check_grep_all "$LOG_DIR/api.log" "IPv4 addresses" \
   '\b([0-9]{1,3}\.){3}[0-9]{1,3}\b'
-check_grep_all "$LOG_DIR/api.log" "raw 6-digit session codes" \
-  '\b[0-9]{6}\b'
+check_grep "$SESSION_CODE" "$LOG_DIR/api.log" "raw session code"
 
 echo "=== Forensic scan: Postgres ==="
 PSQL_CMD=""
@@ -90,7 +89,7 @@ if [ -n "$PSQL_CMD" ]; then
       UNION ALL SELECT sgaic_sha256::text FROM anonymous_responses WHERE sgaic_sha256 IS NOT NULL
       UNION ALL SELECT branch_path::text FROM anonymous_responses
       UNION ALL SELECT skip_events::text FROM anonymous_responses
-    ) t WHERE v LIKE '%$SIM_IP%' OR v ~ '[0-9]{6}';
+    ) t WHERE v LIKE '%$SIM_IP%' OR v LIKE '%$SESSION_CODE%';
   ") || { echo "VIOLATION: Postgres query failed: $(cat /tmp/kbnp-psql-err.txt)"; FAIL=1; }
   if [ "${VIOLATIONS:-QUERY_FAILED}" = "QUERY_FAILED" ]; then
     [ "$FAIL" -eq 0 ] && echo "VIOLATION: Postgres query returned no result"

@@ -49,7 +49,7 @@ async function joinClient(sessionId, code, clientIndex) {
         const elapsed = Date.now() - start;
         return { ok: true, elapsed, participantToken: body.sessionParticipantToken };
       }
-      if (res.status === 429 || res.status === 401) {
+      if (res.status === 429) {
         await new Promise((r) => setTimeout(r, 200 * (attempt + 1)));
         continue;
       }
